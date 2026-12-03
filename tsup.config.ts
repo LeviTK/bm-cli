@@ -12,6 +12,18 @@ export default defineConfig([
     splitting: false,
     treeshake: true,
   },
+  // CLI bundle
+  {
+    entry: { cli: 'src/cli/main.ts' },
+    format: ['esm'],
+    platform: 'node',
+    target: 'node20',
+    banner: { js: '#!/usr/bin/env node' },
+    clean: false, // Don't clean dist, shared with main lib
+    sourcemap: true,
+    minify: false,
+    external: ['beautiful-mermaid'], // Treat self-import as external if needed, or bundle it in
+  },
   // Browser bundle (IIFE for <script> tag usage)
   {
     entry: { 'beautiful-mermaid.browser': 'src/browser.ts' },

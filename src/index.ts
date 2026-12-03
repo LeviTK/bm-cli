@@ -24,6 +24,17 @@ export type { RenderOptions, MermaidGraph, PositionedGraph } from './types.ts'
 export type { DiagramColors, ThemeName } from './theme.ts'
 export { fromShikiTheme, THEMES, DEFAULTS } from './theme.ts'
 export { parseMermaid } from './parser.ts'
+export { layoutGraph } from './layout.ts'
+export { renderSvg } from './renderer.ts'
+export { parseSequenceDiagram } from './sequence/parser.ts'
+export { layoutSequenceDiagram } from './sequence/layout.ts'
+export { renderSequenceSvg } from './sequence/renderer.ts'
+export { parseClassDiagram } from './class/parser.ts'
+export { layoutClassDiagram } from './class/layout.ts'
+export { renderClassSvg } from './class/renderer.ts'
+export { parseErDiagram } from './er/parser.ts'
+export { layoutErDiagram } from './er/layout.ts'
+export { renderErSvg } from './er/renderer.ts'
 export { renderMermaidAscii } from './ascii/index.ts'
 export type { AsciiRenderOptions } from './ascii/index.ts'
 
@@ -49,7 +60,7 @@ import { renderErSvg } from './er/renderer.ts'
  * Detect the diagram type from the mermaid source text.
  * Returns the type keyword used for routing to the correct pipeline.
  */
-function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | 'er' {
+export function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | 'er' {
   const firstLine = text.trim().split(/[\n;]/)[0]?.trim().toLowerCase() ?? ''
 
   if (/^sequencediagram\s*$/.test(firstLine)) return 'sequence'
@@ -65,7 +76,7 @@ function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | '
  * Uses DEFAULTS for bg/fg when not provided, and passes through
  * optional enrichment colors (line, accent, muted, surface, border).
  */
-function buildColors(options: RenderOptions): DiagramColors {
+export function buildColors(options: RenderOptions): DiagramColors {
   return {
     bg: options.bg ?? DEFAULTS.bg,
     fg: options.fg ?? DEFAULTS.fg,

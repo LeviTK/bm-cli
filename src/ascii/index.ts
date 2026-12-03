@@ -41,7 +41,7 @@ export interface AsciiRenderOptions {
  * Detect the diagram type from the mermaid source text.
  * Mirrors the detection logic in src/index.ts for the SVG renderer.
  */
-function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | 'er' {
+export function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | 'er' {
   const firstLine = text.trim().split(/[\n;]/)[0]?.trim().toLowerCase() ?? ''
 
   if (/^sequencediagram\s*$/.test(firstLine)) return 'sequence'
@@ -129,4 +129,17 @@ export function renderMermaidAscii(
       return canvasToString(graph.canvas)
     }
   }
+}
+
+// Export internal functions for granular tracing in CLI execute.ts
+export {
+  parseMermaid,
+  convertToAsciiGraph,
+  createMapping,
+  drawGraph,
+  canvasToString,
+  flipCanvasVertically,
+  renderSequenceAscii,
+  renderClassAscii,
+  renderErAscii,
 }

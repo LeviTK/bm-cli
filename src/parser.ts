@@ -95,6 +95,9 @@ function parseFlowchart(lines: string[]): MermaidGraph {
       continue
     }
 
+    // --- skip non-node statements ---
+    if (/^(?:click|linkStyle|linkInterpolate|accTitle|accDescr)\b/.test(line)) continue
+
     // --- direction override inside subgraph: `direction LR` ---
     const dirMatch = line.match(/^direction\s+(TD|TB|LR|BT|RL)\s*$/i)
     if (dirMatch && subgraphStack.length > 0) {
@@ -338,14 +341,26 @@ function parseStyleProps(propsStr: string): Record<string, string> {
  * Arrow regex — matches all arrow operators with optional labels.
  *
  * Supported operators:
- *   -->  ---       solid arrow / solid line
- *   -.-> -.-       dotted arrow / dotted line
- *   ==>  ===       thick arrow / thick line
+ *   -->  ---       solid arrow / solid line (variable length: --->, ---->)
+ *   -.-> -.-       dotted arrow / dotted line (variable length: -..->)
+ *   ==>  ===       thick arrow / thick line (variable length: ===>, ====>)
  *   <--> <-.-> <==>  bidirectional variants
+ *   ~~~            invisible link
  *
- * Optional label: -->|label text|
+ * Optional label:
+ *   -->|label text|          pipe syntax
+ *   -- label text -->        text-on-arrow syntax (solid)
+ *   == label text ==>        text-on-arrow syntax (thick)
+ *   -. label text .->        text-on-arrow syntax (dotted)
  */
-const ARROW_REGEX = /^(<)?(-->|-.->|==>|---|-\.-|===)(?:\|([^|]*)\|)?/
+const ARROW_REGEX = /^(<)?(--+>|--+-|-\.+->|-\.+-|\.+-\.?->|\.+-\.|=+=>|=+=|~~~)(?:\|([^|]*)\|)?/
+
+/**
+ * Text-on-arrow patterns: `-- text -->`, `== text ==>`, `-. text .->`
+ * These must be tried before ARROW_REGEX since the leading `--`/`==`/`-.`
+ * would otherwise be consumed as a linkless arrow.
+ */
+const TEXT_ON_ARROW_REGEX = /^(<)?(?:(--)\s+(.+?)\s+(--+>|--+-)|(-\.)\s+(.+?)\s+(\.+-?>)|(==)\s+(.+?)\s+(=+=>|=+=))/
 
 /**
  * Node shape patterns — ordered from most specific delimiters to least.
@@ -377,8 +392,14 @@ const NODE_PATTERNS: Array<{ regex: RegExp; shape: NodeShape }> = [
   { regex: /^([\w-]+)\{(.+?)\}/,         shape: 'diamond' },       // A{text}
 ]
 
-/** Regex for a bare node reference (just an ID, no shape brackets) */
-const BARE_NODE_REGEX = /^([\w-]+)/
+/**
+ * Regex for a bare node reference (just an ID, no shape brackets).
+ * Matches word chars and single hyphens, but stops before arrow-like
+ * sequences (consecutive --, .., ==, ~~) to avoid swallowing edge operators.
+ * Uses a lookahead-based approach: greedily match [\w]+ then optionally
+ * a single hyphen followed by more \w chars, repeating.
+ */
+const BARE_NODE_REGEX = /^(\w+(?:-\w+)*)/
 
 /** Regex for ::: class shorthand suffix — matches :::className immediately after a node */
 const CLASS_SHORTHAND_REGEX = /^:::([\w][\w-]*)/
@@ -404,13 +425,38 @@ function parseEdgeLine(
 
   // Parse arrow + node-group pairs until the line is exhausted
   while (remaining.length > 0) {
-    const arrowMatch = remaining.match(ARROW_REGEX)
-    if (!arrowMatch) break
+    let hasArrowStart = false
+    let arrowOp: string
+    let edgeLabel: string | undefined
+    let matchLen: number
 
-    const hasArrowStart = Boolean(arrowMatch[1])
-    const arrowOp = arrowMatch[2]!
-    const edgeLabel = arrowMatch[3]?.trim() || undefined
-    remaining = remaining.slice(arrowMatch[0].length).trim()
+    // Try text-on-arrow syntax first: `-- text -->`, `== text ==>`, `-. text .->`
+    const toaMatch = remaining.match(TEXT_ON_ARROW_REGEX)
+    if (toaMatch) {
+      hasArrowStart = Boolean(toaMatch[1])
+      // Groups: (2,3,4)=solid, (5,6,7)=dotted, (8,9,10)=thick
+      if (toaMatch[2]) {
+        edgeLabel = toaMatch[3]?.trim()
+        arrowOp = toaMatch[4]!
+      } else if (toaMatch[5]) {
+        edgeLabel = toaMatch[6]?.trim()
+        arrowOp = toaMatch[7]!
+      } else {
+        edgeLabel = toaMatch[9]?.trim()
+        arrowOp = toaMatch[10]!
+      }
+      matchLen = toaMatch[0].length
+    } else {
+      const arrowMatch = remaining.match(ARROW_REGEX)
+      if (!arrowMatch) break
+
+      hasArrowStart = Boolean(arrowMatch[1])
+      arrowOp = arrowMatch[2]!
+      edgeLabel = arrowMatch[3]?.trim() || undefined
+      matchLen = arrowMatch[0].length
+    }
+
+    remaining = remaining.slice(matchLen).trim()
 
     const style = arrowStyleFromOp(arrowOp)
     const hasArrowEnd = arrowOp.endsWith('>')
@@ -551,12 +597,10 @@ function trackInSubgraph(subgraphStack: MermaidSubgraph[], nodeId: string): void
   }
 }
 
-/** Map arrow operator string to edge style (ignoring direction) */
+/** Map arrow operator string to edge style (ignoring direction and length) */
 function arrowStyleFromOp(op: string): EdgeStyle {
-  if (op === '-.->') return 'dotted'
-  if (op === '-.-') return 'dotted'
-  if (op === '==>') return 'thick'
-  if (op === '===') return 'thick'
-  // '-->'' and '---' are both solid
+  if (op === '~~~') return 'solid' // invisible link, treated as solid for layout
+  if (op.includes('.')) return 'dotted'
+  if (op.startsWith('=')) return 'thick'
   return 'solid'
 }

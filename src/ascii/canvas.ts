@@ -7,6 +7,7 @@
 // ============================================================================
 
 import type { Canvas, DrawingCoord } from './types.ts'
+import { getDisplayWidth } from '../runtime/cjk-width.ts'
 
 /**
  * Create a blank canvas filled with spaces.
@@ -218,11 +219,28 @@ export function flipCanvasVertically(canvas: Canvas): Canvas {
   return canvas
 }
 
-/** Draw text string onto the canvas starting at the given coordinate. */
+/**
+ * Draw text string onto the canvas starting at the given coordinate.
+ * CJK-aware: wide characters (width > 1) consume extra canvas cells
+ * which are filled with '' so canvasToString does not emit extra spaces.
+ */
 export function drawText(canvas: Canvas, start: DrawingCoord, text: string): void {
-  increaseSize(canvas, start.x + text.length, start.y)
+  const displayWidth = getDisplayWidth(text)
+  increaseSize(canvas, start.x + displayWidth, start.y)
+
+  let col = start.x
   for (let i = 0; i < text.length; i++) {
-    canvas[start.x + i]![start.y] = text[i]!
+    const char = text[i]!
+    const w = getDisplayWidth(char)
+
+    canvas[col]![start.y] = char
+
+    // Wide chars occupy multiple terminal columns; mark trailing cells as empty
+    for (let k = 1; k < w; k++) {
+      canvas[col + k]![start.y] = ''
+    }
+
+    col += w
   }
 }
 
